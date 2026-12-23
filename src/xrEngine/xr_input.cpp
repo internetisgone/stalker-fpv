@@ -122,25 +122,24 @@ void CInput::OpenController(int idx)
     if (!SDL_IsGameController(idx))
         return;
 
-    if (strstr(Core.Params, "-libfpv"))
+#ifdef XRAY_LIBFPV_ENABLED
+    // The FPV device backend reads RC transmitters independently. Their
+    // sticks and switches must not act as player or menu controls.
+    if (const char* name = SDL_JoystickNameForIndex(idx))
     {
-        // The FPV device backend reads RC transmitters independently. Their
-        // sticks and switches must not act as player or menu controls.
-        if (const char* name = SDL_JoystickNameForIndex(idx))
+        std::string lowerName = name;
+        std::transform(lowerName.begin(), lowerName.end(), lowerName.begin(),
+            [](unsigned char c) { return SDL_tolower(c); });
+        if (lowerName.find("opentx") != std::string::npos ||
+            lowerName.find("edgetx") != std::string::npos ||
+            lowerName.find("radiomaster") != std::string::npos ||
+            lowerName.find("expresslrs") != std::string::npos)
         {
-            std::string lowerName = name;
-            std::transform(lowerName.begin(), lowerName.end(), lowerName.begin(),
-                [](unsigned char c) { return SDL_tolower(c); });
-            if (lowerName.find("opentx") != std::string::npos ||
-                lowerName.find("edgetx") != std::string::npos ||
-                lowerName.find("radiomaster") != std::string::npos ||
-                lowerName.find("expresslrs") != std::string::npos)
-            {
-                Msg("[libfpv] Reserving RC transmitter for flight input: %s", name);
-                return;
-            }
+            Msg("[libfpv] Reserving RC transmitter for flight input: %s", name);
+            return;
         }
     }
+#endif
 
     const auto controller = SDL_GameControllerOpen(idx);
     if (!controller)

@@ -1,4 +1,4 @@
-this OpenXRay fork integrates [libfpv](https://github.com/hammerill/libfpv), bringing FPV drones into Stalker. it is an early WIP, tested only on Ubuntu with Call of Pripyat.<br/>
+this OpenXRay fork integrates [libfpv](https://github.com/hammerill/libfpv), bringing FPV drones into Stalker. it is an early WIP, tested only on Ubuntu with Call of Pripyat<br/>
 
 watch it in action [here](https://www.youtube.com/watch?v=uIS7Rcxf9Cw)
 
@@ -12,9 +12,9 @@ watch it in action [here](https://www.youtube.com/watch?v=uIS7Rcxf9Cw)
     ```
 2. build libfpv. check that the standalone example works
 3. build OpenXRay, and sym link the game resources. see [this guide](https://github.com/OpenXRay/xray-16/wiki/%5BEN%5D-How-to-build-and-setup-on-Linux-and-MacOS)
-4. launch OpenXRay with the `-libfpv` flag
+4. launch OpenXRay
     ```bash
-    ./xray-16/bin/x86_64/ReleaseMasterGold/xr_3da -libfpv -nointro
+    ./xray-16/bin/x86_64/ReleaseMasterGold/xr_3da -nointro
     ```
 
 ### controls

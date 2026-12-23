@@ -688,7 +688,7 @@ bool OnKey(CLevel& level, int key, bool pressed)
         consumedInput[key] = Active() && pressed;
     }
 
-    if (key == SDL_SCANCODE_F7 && strstr(Core.Params, "-libfpv"))
+    if (key == SDL_SCANCODE_F7)
     {
         if (pressed)
         {
