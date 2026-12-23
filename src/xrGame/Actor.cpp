@@ -1,6 +1,7 @@
 #include "pch_script.h"
 #include "Actor_Flags.h"
 #include "HUDManager.h"
+#include "FpvIntegration.h"
 
 #ifdef DEBUG
 #include "PHDebug.h"
@@ -1053,7 +1054,11 @@ float CActor::currentFOV()
 
 void CActor::UpdateCL()
 {
-    if (g_Alive() && Level().CurrentViewEntity() == this)
+    if (FpvIntegration::Active() && Level().CurrentViewEntity() == this)
+    {
+        m_bPickupMode = false;
+    }
+    else if (g_Alive() && Level().CurrentViewEntity() == this)
     {
         if (CurrentGameUI() && !CurrentGameUI()->TopInputReceiver() && !m_holder)
         {
@@ -1105,6 +1110,7 @@ void CActor::UpdateCL()
 
     cam_Update(float(Device.dwTimeDelta) / 1000.0f, currentFOV());
 
+    FpvIntegration::UpdateCamera(*this);
     Device.OnCameraUpdated();
 
     if (Level().CurrentEntity() && this->ID() == Level().CurrentEntity()->ID())

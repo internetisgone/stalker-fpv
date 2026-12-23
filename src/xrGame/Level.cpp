@@ -5,6 +5,7 @@
 #include "xrEngine/IGame_Persistent.h"
 #include "ParticlesObject.h"
 #include "Level.h"
+#include "FpvIntegration.h"
 #include "HUDManager.h"
 #include "xrServer.h"
 #include "NET_Queue.h"
@@ -116,6 +117,7 @@ CLevel::~CLevel()
 {
     ZoneScoped;
 
+    FpvIntegration::Stop();
     xr_delete(g_player_hud);
     xr_delete(pHUD);
     Msg("- Destroying level");

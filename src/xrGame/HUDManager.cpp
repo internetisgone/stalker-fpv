@@ -1,5 +1,6 @@
 #include "StdAfx.h"
 #include "HUDManager.h"
+#include "FpvIntegration.h"
 #include "HUDTarget.h"
 #include "Actor.h"
 #include "xrEngine/IGame_Level.h"
@@ -54,6 +55,9 @@ void CHUDManager::Render_First(u32 context_id)
 {
     ZoneScoped;
 
+    if (FpvIntegration::Active())
+        return;
+
     if (!psHUD_Flags.is(HUD_WEAPON | HUD_WEAPON_RT | HUD_WEAPON_RT2 | HUD_DRAW_RT2))
         return;
     if (0 == pUIGame)
@@ -78,7 +82,7 @@ void CHUDManager::Render_First(u32 context_id)
 
 bool need_render_hud()
 {
-    if (Device.IsAnselActive)
+    if (Device.IsAnselActive || FpvIntegration::Active())
         return false;
 
     IGameObject* O = g_pGameLevel ? g_pGameLevel->CurrentViewEntity() : NULL;
@@ -146,6 +150,9 @@ extern ENGINE_API bool bShowPauseString;
 void CHUDManager::RenderUI()
 {
     ZoneScoped;
+
+    if (FpvIntegration::Active())
+        return;
 
     if (!psHUD_Flags.is(HUD_DRAW_RT2))
         return;

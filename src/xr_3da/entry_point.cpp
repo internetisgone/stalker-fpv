@@ -4,6 +4,8 @@
 #include "xrGame/xrGame.h"
 #include "Include/xrRender/xrRender.h"
 
+#include <sstream>
+
 #if !defined(XR_PLATFORM_WINDOWS)
 #include <unistd.h>
 #include <stdlib.h>
@@ -46,7 +48,16 @@ struct tracy_raii
 int entry_point(pcstr commandLine)
 {
     tracy_raii raii;
-    auto* game = strstr(commandLine, "-nogame") ? nullptr : &xrGame;
+    auto* game = &xrGame;
+    std::istringstream arguments(commandLine);
+    for (std::string argument; arguments >> argument;)
+    {
+        if (argument == "-nogame")
+        {
+            game = nullptr;
+            break;
+        }
+    }
 
     CApplication app{ commandLine, game, s_render_modules };
 

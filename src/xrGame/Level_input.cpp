@@ -7,6 +7,7 @@
 #include "xrAICore/Navigation/level_graph.h"
 #include "xrEngine/FDemoRecord.h"
 #include "Level.h"
+#include "FpvIntegration.h"
 #include "xrEngine/xr_level_controller.h"
 #include "game_cl_base.h"
 #include "stalker_movement_manager_smart_cover.h"
@@ -45,7 +46,7 @@ extern float g_fTimeFactor;
 
 void CLevel::IR_OnMouseWheel(float x, float y)
 {
-    if (g_bDisableAllInput)
+    if (g_bDisableAllInput || FpvIntegration::Active())
         return;
 
     /* avo: script callback */
@@ -79,7 +80,7 @@ void CLevel::IR_OnMouseHold(int btn) { IR_OnKeyboardHold(btn); }
 
 void CLevel::IR_OnMouseMove(int dx, int dy)
 {
-    if (g_bDisableAllInput)
+    if (g_bDisableAllInput || FpvIntegration::Active())
         return;
 
     /* avo: script callback */
@@ -122,6 +123,9 @@ extern float g_separate_radius;
 void CLevel::IR_OnKeyboardPress(int key)
 {
     if (Device.dwPrecacheFrame)
+        return;
+
+    if ((!g_bDisableAllInput || FpvIntegration::Active()) && FpvIntegration::OnKey(*this, key, true))
         return;
 
     bool b_ui_exist = !!CurrentGameUI();
@@ -444,6 +448,8 @@ void CLevel::IR_OnKeyboardPress(int key)
 
 void CLevel::IR_OnKeyboardRelease(int key)
 {
+    if (FpvIntegration::OnKey(*this, key, false))
+        return;
     if (!bReady || g_bDisableAllInput)
         return;
 
@@ -476,7 +482,7 @@ void CLevel::IR_OnKeyboardRelease(int key)
 
 void CLevel::IR_OnKeyboardHold(int key)
 {
-    if (g_bDisableAllInput)
+    if (g_bDisableAllInput || FpvIntegration::Active())
         return;
 
     /* avo: script callback */
@@ -535,7 +541,7 @@ void CLevel::IR_OnKeyboardHold(int key)
 
 void CLevel::IR_OnTextInput(pcstr text)
 {
-    if (!bReady || g_bDisableAllInput)
+    if (!bReady || g_bDisableAllInput || FpvIntegration::Active())
         return;
 
     if (CurrentGameUI() && CurrentGameUI()->IR_UIOnTextInput(text))
@@ -551,7 +557,7 @@ void CLevel::IR_OnTextInput(pcstr text)
 
 void CLevel::IR_OnControllerPress(int key, const ControllerAxisState& state)
 {
-    if (g_bDisableAllInput)
+    if (g_bDisableAllInput || FpvIntegration::Active())
         return;
 
     if (key > XR_CONTROLLER_BUTTON_INVALID && key < XR_CONTROLLER_BUTTON_MAX)
@@ -588,7 +594,7 @@ void CLevel::IR_OnControllerPress(int key, const ControllerAxisState& state)
 
 void CLevel::IR_OnControllerRelease(int key, const ControllerAxisState& state)
 {
-    if (g_bDisableAllInput)
+    if (g_bDisableAllInput || FpvIntegration::Active())
         return;
 
     if (key > XR_CONTROLLER_BUTTON_INVALID && key < XR_CONTROLLER_BUTTON_MAX)
@@ -624,7 +630,7 @@ void CLevel::IR_OnControllerRelease(int key, const ControllerAxisState& state)
 
 void CLevel::IR_OnControllerHold(int key, const ControllerAxisState& state)
 {
-    if (g_bDisableAllInput)
+    if (g_bDisableAllInput || FpvIntegration::Active())
         return;
 
     if (key > XR_CONTROLLER_BUTTON_INVALID && key < XR_CONTROLLER_BUTTON_MAX)
@@ -660,7 +666,7 @@ void CLevel::IR_OnControllerHold(int key, const ControllerAxisState& state)
 
 void CLevel::IR_OnControllerAttitudeChange(Fvector change)
 {
-    if (g_bDisableAllInput)
+    if (g_bDisableAllInput || FpvIntegration::Active())
         return;
 
     if (g_actor)

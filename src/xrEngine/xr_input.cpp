@@ -122,6 +122,26 @@ void CInput::OpenController(int idx)
     if (!SDL_IsGameController(idx))
         return;
 
+    if (strstr(Core.Params, "-libfpv"))
+    {
+        // The FPV device backend reads RC transmitters independently. Their
+        // sticks and switches must not act as player or menu controls.
+        if (const char* name = SDL_JoystickNameForIndex(idx))
+        {
+            std::string lowerName = name;
+            std::transform(lowerName.begin(), lowerName.end(), lowerName.begin(),
+                [](unsigned char c) { return SDL_tolower(c); });
+            if (lowerName.find("opentx") != std::string::npos ||
+                lowerName.find("edgetx") != std::string::npos ||
+                lowerName.find("radiomaster") != std::string::npos ||
+                lowerName.find("expresslrs") != std::string::npos)
+            {
+                Msg("[libfpv] Reserving RC transmitter for flight input: %s", name);
+                return;
+            }
+        }
+    }
+
     const auto controller = SDL_GameControllerOpen(idx);
     if (!controller)
         return;
@@ -249,6 +269,7 @@ void CInput::KeyUpdate()
 {
     ZoneScoped;
 
+    SDL_PumpEvents();
     SDL_Event events[MAX_KEYBOARD_EVENTS];
     const auto count = SDL_PeepEvents(events, MAX_KEYBOARD_EVENTS,
         SDL_GETEVENT, SDL_KEYDOWN, SDL_KEYMAPCHANGED);
@@ -299,10 +320,14 @@ void CInput::KeyUpdate()
         case SDL_KEYDOWN:
             if (event.key.repeat)
                 continue;
+            // A receiver may have cleared the state during an earlier event
+            // in this batch. Preserve presses delivered after that handoff.
+            keyboardState[event.key.keysym.scancode] = true;
             cbStack.back()->IR_OnKeyboardPress(event.key.keysym.scancode);
             break;
 
         case SDL_KEYUP:
+            keyboardState[event.key.keysym.scancode] = false;
             cbStack.back()->IR_OnKeyboardRelease(event.key.keysym.scancode);
             break;
 
@@ -315,6 +340,22 @@ void CInput::KeyUpdate()
         case SDL_KEYMAPCHANGED:
             seqKeyMapChanged.Process();
             break;
+        }
+    }
+
+    // Recover a missed release if SDL's queue was previously full. Wait until
+    // the queued keyboard events have been dispatched to preserve their order.
+    if (count >= 0 && count < static_cast<int>(MAX_KEYBOARD_EVENTS) &&
+        !SDL_HasEvents(SDL_KEYDOWN, SDL_KEYUP) && SDL_GetKeyboardFocus() == Device.m_sdlWnd)
+    {
+        const Uint8* physicalKeys = SDL_GetKeyboardState(nullptr);
+        for (u32 i = 0; i < COUNT_KB_BUTTONS; ++i)
+        {
+            if (keyboardState[i] && !physicalKeys[i])
+            {
+                keyboardState[i] = false;
+                cbStack.back()->IR_OnKeyboardRelease(i);
+            }
         }
     }
 
@@ -332,6 +373,11 @@ bool ControllerState::attitude_changed() const
 void CInput::ControllerUpdate()
 {
     ZoneScoped;
+
+    // SDL emits raw joystick events alongside game-controller events. Only
+    // the latter are used here. Unread raw events can exhaust SDL's shared
+    // event queue and cause keyboard and mouse events to be dropped.
+    SDL_FlushEvents(SDL_JOYAXISMOTION, SDL_JOYBATTERYUPDATED);
 
     constexpr int ControllerButtonToKey[] =
     {
@@ -736,6 +782,18 @@ void CInput::iRelease(IInputReceiver* p)
                 break;
             }
     }
+}
+
+void CInput::ResetInputState()
+{
+    mouseState.reset();
+    keyboardState.reset();
+    controllerState = {};
+    mouseAxisState[2] = 0;
+    mouseAxisState[3] = 0;
+    SDL_GetRelativeMouseState(nullptr, nullptr);
+    SDL_FlushEvent(SDL_MOUSEMOTION);
+    SDL_FlushEvent(SDL_MOUSEWHEEL);
 }
 
 void CInput::OnAppActivate(void)

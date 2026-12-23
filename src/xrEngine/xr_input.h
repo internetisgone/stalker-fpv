@@ -215,6 +215,7 @@ public:
 
     void iCapture(IInputReceiver* pc);
     void iRelease(IInputReceiver* pc);
+    void ResetInputState();
 
     bool iGetAsyncKeyState(const int key);
     const auto& iGetAsyncControllerState() const { return controllerState; }

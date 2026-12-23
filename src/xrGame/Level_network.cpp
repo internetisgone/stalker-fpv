@@ -1,5 +1,6 @@
 #include "pch_script.h"
 #include "Level.h"
+#include "FpvIntegration.h"
 #include "Level_Bullet_Manager.h"
 #include "xrServer.h"
 #include "xrMessages.h"
@@ -119,6 +120,7 @@ extern CUISequencer* g_tutorial2;
 
 void CLevel::net_Stop()
 {
+    FpvIntegration::Stop();
     Msg("- Disconnect");
 
     if (CurrentGameUI())
