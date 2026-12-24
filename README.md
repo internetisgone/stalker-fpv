@@ -10,9 +10,29 @@ this is a fork of [OpenXRay](https://github.com/OpenXRay/xray-16) that integrate
 
 watch it in action [here](https://www.youtube.com/watch?v=uIS7Rcxf9Cw)<br/>
 
-this is an early WIP, tested only on Ubuntu with Call of Pripyat<br/>
+this is an early WIP, tested only on Ubuntu 26 LTS with Call of Pripyat<br/>
 
-### build and run 
+### install 
+
+currently only Linux AppImage is supported. a copy of Call of Pripyat is required<br/>
+
+1. download the AppImage from [releases](https://github.com/internetisgone/xray-16/releases)
+
+2. `chmod +x stalker-fpv-linux-x86_64.AppImage`
+
+3. on first launch, select the game folder in GUI, or with
+    ```bash
+    ./stalker-fpv-linux-x86_64.AppImage --game-dir "/path/to/Stalker Call of Pripyat"
+    ```
+    to choose a different folder later, run `./stalker-fpv-linux-x86_64.AppImage --setup`
+    
+### controls
+
+F7 to deploy / recall drone<br/>
+F8 to open libfpv overlay<br/>
+R to respawn drone<br/>
+
+### build from source
 
 1. clone libfpv (v1.10.0) and this repo into the same dir
     ```
@@ -26,9 +46,3 @@ this is an early WIP, tested only on Ubuntu with Call of Pripyat<br/>
     ```bash
     ./xray-16/bin/x86_64/ReleaseMasterGold/xr_3da -nointro
     ```
-
-### controls
-
-F7 to deploy / recall drone<br/>
-F8 to open libfpv overlay<br/>
-R to respawn drone<br/>

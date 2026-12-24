@@ -1,0 +1,77 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+appdir=${APPDIR:-$(cd -- "$(dirname -- "$0")" && pwd)}
+data_home=${XDG_DATA_HOME:-"$HOME/.local/share"}
+state_dir="$data_home/stalker-fpv"
+game_root="$state_dir/game"
+choice_file="$state_dir/game-directory"
+
+fail() {
+    printf '%s\n' "$1" >&2
+    if [[ -n ${DISPLAY:-}${WAYLAND_DISPLAY:-} ]] && command -v zenity >/dev/null 2>&1; then
+        zenity --error --text="$1" || true
+    fi
+    exit 1
+}
+
+choose_game_dir() {
+    if command -v zenity >/dev/null 2>&1 && [[ -n ${DISPLAY:-}${WAYLAND_DISPLAY:-} ]]; then
+        zenity --file-selection --directory --title='Select your S.T.A.L.K.E.R.: Call of Pripyat installation'
+    elif command -v kdialog >/dev/null 2>&1 && [[ -n ${DISPLAY:-}${WAYLAND_DISPLAY:-} ]]; then
+        kdialog --getexistingdirectory "$HOME" --title 'Select your S.T.A.L.K.E.R.: Call of Pripyat installation'
+    elif [[ -t 0 ]]; then
+        printf 'Path to your S.T.A.L.K.E.R.: Call of Pripyat installation: ' >&2
+        IFS= read -r selected_dir
+        printf '%s\n' "$selected_dir"
+    else
+        fail 'Select a game folder by running the AppImage with --game-dir /path/to/game, or install zenity or kdialog.'
+    fi
+}
+
+game_dir=${STALKER_FPV_GAME_DIR:-}
+case ${1:-} in
+    --game-dir)
+        [[ $# -ge 2 ]] || fail 'Usage: AppImage --game-dir /path/to/game'
+        game_dir=$2
+        shift 2
+        ;;
+    --setup)
+        game_dir=$(choose_game_dir) || exit 0
+        shift
+        ;;
+esac
+if [[ -z "$game_dir" && -f "$choice_file" ]]; then
+    IFS= read -r game_dir < "$choice_file" || true
+fi
+if [[ -z "$game_dir" ]]; then
+    game_dir=$(choose_game_dir) || exit 0
+fi
+[[ -d "$game_dir/resources" && -d "$game_dir/levels" && -d "$game_dir/localization" ]] || \
+    fail "The selected folder must contain resources, levels, and localization directories: $game_dir"
+game_dir=$(cd -- "$game_dir" && pwd -P)
+[[ -f "$appdir/usr/share/openxray/fsgame.ltx" && -d "$appdir/usr/share/openxray/gamedata/shaders/gl" ]] || \
+    fail 'The AppImage is missing its OpenXRay resources.'
+
+mkdir -p "$game_root"
+link_owned_path() {
+    local source=$1 target=$2
+    if [[ -e "$target" && ! -L "$target" ]]; then
+        fail "Cannot replace existing file or directory: $target"
+    fi
+    ln -sfn -- "$source" "$target"
+}
+link_owned_path "$appdir/usr/share/openxray/fsgame.ltx" "$game_root/fsgame.ltx"
+link_owned_path "$appdir/usr/share/openxray/gamedata" "$game_root/gamedata"
+for name in resources levels localization patches mp; do
+    if [[ -d "$game_dir/$name" ]]; then
+        link_owned_path "$game_dir/$name" "$game_root/$name"
+    elif [[ -L "$game_root/$name" ]]; then
+        rm -- "$game_root/$name"
+    fi
+done
+printf '%s\n' "$game_dir" > "$choice_file"
+
+cd -- "$game_root"
+export LD_LIBRARY_PATH="$appdir/usr/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+exec "$appdir/usr/bin/xr_3da" "$@"
