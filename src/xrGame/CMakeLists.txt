@@ -1,19 +1,18 @@
 add_library(xrGame)
-set(XRAY_LIBFPV_ROOT "" CACHE PATH "Path to a built libfpv source checkout")
+set(XRAY_LIBFPV_ROOT "${XRAY_SOURCE_DIR}/../libfpv" CACHE PATH "Path to a built libfpv source checkout")
 target_sources(xrGame PRIVATE FpvIntegration.cpp FpvIntegration.h)
-if (XRAY_LIBFPV_ROOT)
-    find_library(XRAY_LIBFPV_LIBRARY NAMES fpv
-        PATHS "${XRAY_LIBFPV_ROOT}/build/linux" NO_DEFAULT_PATH REQUIRED)
-    if (NOT EXISTS "${XRAY_LIBFPV_ROOT}/include/libfpv.h")
-        message(FATAL_ERROR "libfpv.h was not found in XRAY_LIBFPV_ROOT/include")
-    endif()
-    set_source_files_properties(FpvIntegration.cpp PROPERTIES
-        COMPILE_DEFINITIONS XRAY_LIBFPV_ENABLED
-        INCLUDE_DIRECTORIES "${XRAY_LIBFPV_ROOT}/include;${XRAY_LIBFPV_ROOT}/docs/renderers")
-    set_property(SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/../xrEngine/xr_input.cpp"
-        TARGET_DIRECTORY xrEngine APPEND PROPERTY COMPILE_DEFINITIONS XRAY_LIBFPV_ENABLED)
-    target_link_libraries(xrGame PRIVATE "${XRAY_LIBFPV_LIBRARY}")
+if (NOT XRAY_LIBFPV_ROOT OR NOT EXISTS "${XRAY_LIBFPV_ROOT}/include/libfpv.h")
+    message(FATAL_ERROR "libfpv is required. Set XRAY_LIBFPV_ROOT to a built libfpv checkout containing include/libfpv.h.")
 endif()
+unset(XRAY_LIBFPV_LIBRARY CACHE)
+find_library(XRAY_LIBFPV_LIBRARY NAMES fpv
+    PATHS "${XRAY_LIBFPV_ROOT}/build/linux" NO_DEFAULT_PATH REQUIRED)
+set_source_files_properties(FpvIntegration.cpp PROPERTIES
+    COMPILE_DEFINITIONS XRAY_LIBFPV_ENABLED
+    INCLUDE_DIRECTORIES "${XRAY_LIBFPV_ROOT}/include;${XRAY_LIBFPV_ROOT}/docs/renderers")
+set_property(SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/../xrEngine/xr_input.cpp"
+    TARGET_DIRECTORY xrEngine APPEND PROPERTY COMPILE_DEFINITIONS XRAY_LIBFPV_ENABLED)
+target_link_libraries(xrGame PRIVATE "${XRAY_LIBFPV_LIBRARY}")
 
 target_sources(xrGame PRIVATE
     abstract_location_selector.h
