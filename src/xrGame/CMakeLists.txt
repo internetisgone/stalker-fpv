@@ -9,7 +9,7 @@ if (XRAY_LIBFPV_ROOT)
     endif()
     set_source_files_properties(FpvIntegration.cpp PROPERTIES
         COMPILE_DEFINITIONS XRAY_LIBFPV_ENABLED
-        INCLUDE_DIRECTORIES "${XRAY_LIBFPV_ROOT}/include")
+        INCLUDE_DIRECTORIES "${XRAY_LIBFPV_ROOT}/include;${XRAY_LIBFPV_ROOT}/docs/renderers")
     set_property(SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/../xrEngine/xr_input.cpp"
         TARGET_DIRECTORY xrEngine APPEND PROPERTY COMPILE_DEFINITIONS XRAY_LIBFPV_ENABLED)
     target_link_libraries(xrGame PRIVATE "${XRAY_LIBFPV_LIBRARY}")

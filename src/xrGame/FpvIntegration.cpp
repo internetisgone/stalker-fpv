@@ -19,6 +19,11 @@
 #include "glad/gl.h"
 #include "imgui.h"
 
+#define FPV_RENDER_GL3_IMPLEMENTATION
+#include "fpv_render_gl3.h"
+#define FPV_VIDEO_GL3_IMPLEMENTATION
+#include "fpv_video_gl3.h"
+
 #include <atomic>
 #include <array>
 
@@ -61,6 +66,7 @@ public:
     void IR_OnMousePress(int button) override;
     void IR_OnMouseRelease(int button) override;
     void IR_OnMouseWheel(float x, float y) override;
+    void IR_OnMouseMove(int x, int y) override;
     void IR_OnTextInput(pcstr text) override;
 };
 
@@ -76,6 +82,86 @@ struct FpvTexture
 // The context owns their lifetime, including when the renderer is recreated.
 SDL_GLContext osdContext = nullptr;
 FpvTexture fpvTextures[FPV_TEXTURE_OSD_FONT_HD + 1];
+fpv_video_gl3 videoRenderer{};
+fpv_gl3 videoUi{};
+SDL_GLContext videoContext = nullptr;
+GLuint sceneTexture = 0;
+bool videoReady = false;
+
+bool InitVideo()
+{
+    const auto context = SDL_GL_GetCurrentContext();
+    if (!context)
+        return false;
+    if (videoContext == context && videoReady)
+    {
+        videoRenderer.have = 0;
+        return true;
+    }
+
+    std::free(videoRenderer.osd_pixels);
+    videoContext = context;
+    videoRenderer = {};
+    videoUi = {};
+    sceneTexture = 0;
+    GLint texture, vao, arrayBuffer;
+    glGetIntegerv(GL_TEXTURE_BINDING_2D, &texture);
+    glGetIntegerv(GL_VERTEX_ARRAY_BINDING, &vao);
+    glGetIntegerv(GL_ARRAY_BUFFER_BINDING, &arrayBuffer);
+    videoReady = fpv_video_gl3_init(&videoRenderer) && fpv_gl3_init(&videoUi);
+    if (!videoReady)
+    {
+        fpv_video_gl3_shutdown(&videoRenderer);
+        fpv_gl3_shutdown(&videoUi);
+        Msg("[libfpv] Video effects unavailable: OpenGL shader initialisation failed.");
+    }
+    glBindVertexArray(static_cast<GLuint>(vao));
+    glBindBuffer(GL_ARRAY_BUFFER, static_cast<GLuint>(arrayBuffer));
+    glBindTexture(GL_TEXTURE_2D, static_cast<GLuint>(texture));
+    return videoReady;
+}
+
+void DrawVideo(const ImDrawList*, const ImDrawCmd*)
+{
+    if (!drone || !videoReady || SDL_GL_GetCurrentContext() != videoContext)
+        return;
+    const auto& io = ImGui::GetIO();
+    const int width = static_cast<int>(io.DisplaySize.x * io.DisplayFramebufferScale.x);
+    const int height = static_cast<int>(io.DisplaySize.y * io.DisplayFramebufferScale.y);
+    if (width <= 0 || height <= 0)
+        return;
+
+    GLint oldActive, oldTexture, unpackBuffer, alignment, rowLength, skipRows, skipPixels;
+    glGetIntegerv(GL_ACTIVE_TEXTURE, &oldActive);
+    glActiveTexture(GL_TEXTURE0);
+    glGetIntegerv(GL_TEXTURE_BINDING_2D, &oldTexture);
+    glGetIntegerv(GL_PIXEL_UNPACK_BUFFER_BINDING, &unpackBuffer);
+    glGetIntegerv(GL_UNPACK_ALIGNMENT, &alignment);
+    glGetIntegerv(GL_UNPACK_ROW_LENGTH, &rowLength);
+    glGetIntegerv(GL_UNPACK_SKIP_ROWS, &skipRows);
+    glGetIntegerv(GL_UNPACK_SKIP_PIXELS, &skipPixels);
+    glBindBuffer(GL_PIXEL_UNPACK_BUFFER, 0);
+    glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
+    glPixelStorei(GL_UNPACK_SKIP_ROWS, 0);
+    glPixelStorei(GL_UNPACK_SKIP_PIXELS, 0);
+    if (!sceneTexture)
+        glGenTextures(1, &sceneTexture);
+    glBindTexture(GL_TEXTURE_2D, sceneTexture);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glCopyTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 0, 0, width, height, 0);
+    fpv_video_gl3_draw(&videoRenderer, &videoUi, &frame, sceneTexture, width, height, width, height,
+        !(frame.flags & FPV_DRONE_OSD_DISABLED));
+    glPixelStorei(GL_UNPACK_ALIGNMENT, alignment);
+    glPixelStorei(GL_UNPACK_ROW_LENGTH, rowLength);
+    glPixelStorei(GL_UNPACK_SKIP_ROWS, skipRows);
+    glPixelStorei(GL_UNPACK_SKIP_PIXELS, skipPixels);
+    glBindBuffer(GL_PIXEL_UNPACK_BUFFER, static_cast<GLuint>(unpackBuffer));
+    glBindTexture(GL_TEXTURE_2D, static_cast<GLuint>(oldTexture));
+    glActiveTexture(static_cast<GLenum>(oldActive));
+}
 
 GLuint UploadTexture(uint64_t id)
 {
@@ -195,7 +281,13 @@ void DrawInterface()
     if (viewport->Size.x <= 0.0f || viewport->Size.y <= 0.0f)
         return;
 
-    if (!(frame.flags & FPV_DRONE_OSD_DISABLED))
+    if (videoReady && SDL_GL_GetCurrentContext() == videoContext)
+    {
+        auto* draw = ImGui::GetForegroundDrawList(viewport);
+        draw->AddCallback(DrawVideo, nullptr);
+        draw->AddCallback(ImDrawCallback_ResetRenderState, nullptr);
+    }
+    else if (!(frame.flags & FPV_DRONE_OSD_DISABLED))
     {
         // Request the HD atlas beforehand so libfpv uses the correct glyphs.
         UploadTexture(FPV_TEXTURE_OSD_FONT_HD);
@@ -474,7 +566,10 @@ bool Start(CLevel& level)
     fpv_global_config_defaults(&config);
     config.data_dir = dataDir;
     config.coords = fpv_coords_preset(FPV_COORDS_Y_UP_LEFT_HANDED, 1.0f);
-    config.flags |= FPV_INIT_NO_LENS_DISTORTION;
+    if (InitVideo())
+        config.flags |= FPV_INIT_VIDEO_FEED;
+    else
+        config.flags |= FPV_INIT_NO_LENS_DISTORTION;
     config.log = LogMessage;
     config.host_name = "stalker-fpv";
     config.host_title = "libfpv for S.T.A.L.K.E.R.";
@@ -484,6 +579,11 @@ bool Start(CLevel& level)
     {
         Msg("[libfpv] Initialisation failed: %s", fpv_last_error());
         return false;
+    }
+    if (videoReady)
+    {
+        fpv_texture hdFont{};
+        fpv_texture_get(FPV_TEXTURE_OSD_FONT_HD, &hdFont);
     }
 
     fpv_world_set_raycast_callback(Raycast, &level);
@@ -633,6 +733,11 @@ void DroneInputReceiver::IR_OnMouseWheel(float x, float y)
 {
     if (fpv_overlay_wants_input())
         fpv_overlay_mouse_wheel(x, y);
+}
+void DroneInputReceiver::IR_OnMouseMove(int x, int y)
+{
+    if (frame.camera_kind == FPV_CAMERA_FREE && !fpv_overlay_wants_input())
+        fpv_input_mouse_look(static_cast<float>(x), static_cast<float>(y));
 }
 void DroneInputReceiver::IR_OnTextInput(pcstr text)
 {
