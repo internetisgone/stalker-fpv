@@ -156,8 +156,26 @@ jobs:
           name: ${{ env.APPIMAGE }}
           path: dist
 
+      # linuxdeploy leaves these out of the AppImage on purpose: every desktop
+      # install already provides them. Add them so the check below runs against
+      # the same libraries a player's system has.
+      - name: Install desktop base libraries
+        run: |
+          export DEBIAN_FRONTEND=noninteractive
+          apt-get update -qq
+          apt-get install -qq -y --no-install-recommends \
+              libasound2t64 \
+              libdrm2 \
+              libfontconfig1 \
+              libfreetype6 \
+              libgbm1 \
+              libwayland-client0 \
+              libx11-6 \
+              libx11-xcb1 \
+              libxcb1
+
       # No build tools or FUSE here: the AppImage must unpack and its binaries
-      # must resolve every shared library on a stock Ubuntu 24.04.
+      # must resolve every shared library on an Ubuntu 24.04 desktop.
       - name: Unpack and check shared libraries
         run: |
           chmod +x "dist/$APPIMAGE"
