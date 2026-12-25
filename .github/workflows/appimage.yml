@@ -1,0 +1,190 @@
+name: AppImage
+
+# Manual release build: checks out an existing tag, builds the Linux AppImage on
+# Ubuntu 24.04 (the oldest supported system) and publishes it to that tag's release.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release tag to build and publish (for example v0.2.0)
+        required: true
+        type: string
+      prerelease:
+        description: Publish the release as a pre-release
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+env:
+  LIBFPV_VERSION: "1.10.0"
+  LINUXDEPLOY_VERSION: "1-alpha-20251107-1"
+  LINUXDEPLOY_PLUGIN_APPIMAGE_VERSION: "1-alpha-20250213-1"
+  APPIMAGE: stalker-fpv-linux-x86_64.AppImage
+
+jobs:
+  build:
+    name: Build AppImage (ubuntu 24.04, x86_64)
+    runs-on: ubuntu-latest
+    container: ubuntu:24.04
+    timeout-minutes: 120
+
+    steps:
+      - name: Check the release tag
+        env:
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: |
+          [[ "$RELEASE_TAG" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || {
+              printf 'Not a valid tag name: %s\n' "$RELEASE_TAG" >&2
+              exit 1
+          }
+
+      # The engine needs SDL2 2.26 or newer, so build on Ubuntu 24.04 (2.30)
+      # rather than 22.04 (2.0.20).
+      - name: Install toolchain
+        run: |
+          export DEBIAN_FRONTEND=noninteractive
+          apt-get update -qq
+          apt-get install -qq -y --no-install-recommends \
+              build-essential \
+              cmake \
+              git \
+              ca-certificates \
+              curl \
+              pkg-config \
+              file \
+              patchelf \
+              desktop-file-utils \
+              libsdl2-dev \
+              liblzo2-dev \
+              libjpeg-dev \
+              libopenal-dev \
+              libogg-dev \
+              libtheora-dev \
+              libvorbis-dev \
+              libxtst-dev \
+              libxrandr-dev \
+              libxcursor-dev \
+              libxi-dev \
+              libxinerama-dev \
+              libwayland-dev \
+              libxkbcommon-dev \
+              libpulse-dev \
+              libasound2-dev
+
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag }}
+          submodules: recursive
+
+      - name: Build libfpv
+        run: |
+          # Some of libfpv's nested submodules use SSH addresses.
+          git config --global url."https://github.com/".insteadOf "git@github.com:"
+          git config --global --add url."https://github.com/".insteadOf "ssh://git@github.com/"
+          root="$RUNNER_TEMP/libfpv"
+          git clone --depth 1 --branch "v$LIBFPV_VERSION" --shallow-submodules --recursive \
+              https://github.com/hammerill/libfpv.git "$root"
+          cmake -S "$root" -B "$root/build/linux" \
+              -DCMAKE_BUILD_TYPE=Release \
+              -DLIBFPV_BUILD_TESTS=OFF \
+              -DLIBFPV_BUILD_EXAMPLES=OFF
+          cmake --build "$root/build/linux" --parallel "$(nproc)"
+          echo "LIBFPV_ROOT=$root" >> "$GITHUB_ENV"
+
+      - name: Configure OpenXRay
+        run: |
+          cmake -B build \
+              -DCMAKE_BUILD_TYPE=ReleaseMasterGold \
+              -DBUILD_SHARED_LIBS=OFF \
+              -DCMAKE_UNITY_BUILD=ON \
+              -DXRAY_LIBFPV_ROOT="$LIBFPV_ROOT"
+
+      - name: Build OpenXRay
+        run: cmake --build build --parallel "$(nproc)"
+
+      - name: Install linuxdeploy
+        run: |
+          dir="$RUNNER_TEMP/linuxdeploy"
+          mkdir -p "$dir"
+          curl -fsSL -o "$dir/linuxdeploy" \
+              "https://github.com/linuxdeploy/linuxdeploy/releases/download/$LINUXDEPLOY_VERSION/linuxdeploy-x86_64.AppImage"
+          curl -fsSL -o "$dir/linuxdeploy-plugin-appimage" \
+              "https://github.com/linuxdeploy/linuxdeploy-plugin-appimage/releases/download/$LINUXDEPLOY_PLUGIN_APPIMAGE_VERSION/linuxdeploy-plugin-appimage-x86_64.AppImage"
+          chmod +x "$dir/linuxdeploy" "$dir/linuxdeploy-plugin-appimage"
+          echo "LINUXDEPLOY=$dir/linuxdeploy" >> "$GITHUB_ENV"
+          echo "$dir" >> "$GITHUB_PATH"
+
+      - name: Package AppImage
+        run: |
+          APPIMAGE_OUTPUT="$GITHUB_WORKSPACE/dist/$APPIMAGE" misc/linux/package-appimage.sh build
+          cd dist
+          sha256sum "$APPIMAGE" > "$APPIMAGE.sha256"
+          cat "$APPIMAGE.sha256"
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ env.APPIMAGE }}
+          path: |
+            dist/${{ env.APPIMAGE }}
+            dist/${{ env.APPIMAGE }}.sha256
+          if-no-files-found: error
+
+  smoke-test:
+    name: Smoke-test AppImage (ubuntu 24.04)
+    needs: build
+    runs-on: ubuntu-latest
+    container: ubuntu:24.04
+    timeout-minutes: 15
+
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: ${{ env.APPIMAGE }}
+          path: dist
+
+      # No build tools or FUSE here: the AppImage must unpack and its binaries
+      # must resolve every shared library on a stock Ubuntu 24.04.
+      - name: Unpack and check shared libraries
+        run: |
+          chmod +x "dist/$APPIMAGE"
+          "./dist/$APPIMAGE" --appimage-extract >/dev/null
+          test -x squashfs-root/AppRun
+          export LD_LIBRARY_PATH="$PWD/squashfs-root/usr/lib"
+          status=0
+          for binary in squashfs-root/usr/bin/xr_3da squashfs-root/usr/lib/libfpv.so.0; do
+              printf '\n%s:\n' "$binary"
+              ldd "$binary" || status=1
+              ldd "$binary" | grep -F 'not found' && status=1
+          done
+          exit "$status"
+
+  release:
+    name: Publish release
+    needs: [build, smoke-test]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: ${{ env.APPIMAGE }}
+          path: dist
+
+      - name: Upload to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.tag }}
+          PRERELEASE: ${{ inputs.prerelease }}
+        run: |
+          if gh release view "$RELEASE_TAG" --json name >/dev/null 2>&1; then
+              gh release upload "$RELEASE_TAG" --clobber dist/*
+              gh release edit "$RELEASE_TAG" "--prerelease=$PRERELEASE"
+          else
+              gh release create "$RELEASE_TAG" --verify-tag --title "$RELEASE_TAG" \
+                  "--prerelease=$PRERELEASE" --generate-notes dist/*
+          fi
