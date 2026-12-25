@@ -2,7 +2,7 @@ Stalker FPV is a fork of [OpenXRay](https://github.com/OpenXRay/xray-16) that in
 
 watch it in action [here](https://www.youtube.com/watch?v=uIS7Rcxf9Cw)<br/>
 
-this is an early WIP, tested only on Ubuntu 26 LTS with S.T.A.L.K.E.R.: Call of Pripyat<br/>
+this is an early WIP, tested only on Ubuntu (24 and 26 LTS) with S.T.A.L.K.E.R.: Call of Pripyat<br/>
 
 ## install and play (Linux only for now)
 
@@ -10,7 +10,7 @@ a copy of Call of Pripyat (v1.6.02, not enchanced edition) is required<br/>
 
 1. download the AppImage from [releases](https://github.com/internetisgone/stalker-fpv/releases)
 
-2. make it executable 
+2. make it executable
 ```bash
 chmod +x stalker-fpv-linux-x86_64.AppImage
 ```
@@ -43,5 +43,5 @@ press R to respawn drone<br/>
     ```
 
 ## todo
-- windows release 
+- windows release
 - test with other games supported by OpenXRay (Clear Sky and Call of Chernobyl)

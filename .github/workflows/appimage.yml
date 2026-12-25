@@ -24,6 +24,8 @@ permissions:
 
 env:
   LIBFPV_VERSION: "1.10.0"
+  SDL2_VERSION: "2.32.10"
+  SDL2_SHA256: "5f5993c530f084535c65a6879e9b26ad441169b3e25d789d83287040a9ca5165"
   LINUXDEPLOY_VERSION: "1-alpha-20251107-1"
   LINUXDEPLOY_PLUGIN_APPIMAGE_VERSION: "1-alpha-20250213-1"
   APPIMAGE: stalker-fpv-linux-x86_64.AppImage
@@ -51,8 +53,7 @@ jobs:
               exit 1
           }
 
-      # The engine needs SDL2 2.26 or newer, so build on Ubuntu 24.04 (2.30)
-      # rather than 22.04 (2.0.20).
+      # Keep the Ubuntu 24.04 baseline while building a newer SDL2 below.
       - name: Install toolchain
         run: |
           export DEBIAN_FRONTEND=noninteractive
@@ -75,14 +76,26 @@ jobs:
               libtheora-dev \
               libvorbis-dev \
               libxtst-dev \
-              libxrandr-dev \
-              libxcursor-dev \
-              libxi-dev \
-              libxinerama-dev \
-              libwayland-dev \
-              libxkbcommon-dev \
-              libpulse-dev \
-              libasound2-dev
+              libpipewire-0.3-dev
+
+      - name: Build SDL2
+        run: |
+          archive="$RUNNER_TEMP/SDL2.tar.gz"
+          curl -fsSL -o "$archive" "https://www.libsdl.org/release/SDL2-$SDL2_VERSION.tar.gz"
+          echo "$SDL2_SHA256  $archive" | sha256sum --check
+          tar -xzf "$archive" -C "$RUNNER_TEMP"
+          prefix="$RUNNER_TEMP/sdl2"
+          cmake -S "$RUNNER_TEMP/SDL2-$SDL2_VERSION" -B "$RUNNER_TEMP/sdl2-build" \
+              -DCMAKE_BUILD_TYPE=Release \
+              -DCMAKE_INSTALL_PREFIX="$prefix" \
+              -DCMAKE_INSTALL_LIBDIR=lib \
+              -DSDL_SHARED=ON \
+              -DSDL_STATIC=OFF \
+              -DSDL_TEST=OFF
+          cmake --build "$RUNNER_TEMP/sdl2-build" --parallel "$(nproc)"
+          cmake --install "$RUNNER_TEMP/sdl2-build"
+          echo "SDL2_DIR=$prefix/lib/cmake/SDL2" >> "$GITHUB_ENV"
+          echo "LD_LIBRARY_PATH=$prefix/lib" >> "$GITHUB_ENV"
 
       - uses: actions/checkout@v7
         with:
@@ -110,6 +123,7 @@ jobs:
               -DCMAKE_BUILD_TYPE=ReleaseMasterGold \
               -DBUILD_SHARED_LIBS=OFF \
               -DCMAKE_UNITY_BUILD=ON \
+              -DSDL2_DIR="$SDL2_DIR" \
               -DXRAY_LIBFPV_ROOT="$LIBFPV_ROOT"
 
       - name: Build OpenXRay
@@ -169,6 +183,7 @@ jobs:
               libfontconfig1 \
               libfreetype6 \
               libgbm1 \
+              python3 \
               libwayland-client0 \
               libx11-6 \
               libx11-xcb1 \
@@ -189,6 +204,28 @@ jobs:
               ldd "$binary" | grep -F 'not found' && status=1
           done
           exit "$status"
+
+      - name: Verify bundled SDL2
+        run: |
+          export LD_LIBRARY_PATH="$PWD/squashfs-root/usr/lib"
+          python3 - <<'PY'
+          import ctypes
+          import os
+
+          class Version(ctypes.Structure):
+              _fields_ = [("major", ctypes.c_uint8), ("minor", ctypes.c_uint8), ("patch", ctypes.c_uint8)]
+
+          sdl = ctypes.CDLL(os.path.abspath("squashfs-root/usr/lib/libSDL2-2.0.so.0"))
+          version = Version()
+          sdl.SDL_GetVersion(ctypes.byref(version))
+          actual = f"{version.major}.{version.minor}.{version.patch}"
+          print(f"Bundled SDL2: {actual}")
+          assert actual == os.environ["SDL2_VERSION"], "Unexpected bundled SDL2 version"
+          sdl.SDL_GetAudioDriver.restype = ctypes.c_char_p
+          drivers = {sdl.SDL_GetAudioDriver(i).decode() for i in range(sdl.SDL_GetNumAudioDrivers())}
+          print("SDL2 audio drivers:", ", ".join(sorted(drivers)))
+          assert {"pulseaudio", "alsa"} <= drivers, "Missing an SDL2 audio driver"
+          PY
 
   release:
     name: Publish release
