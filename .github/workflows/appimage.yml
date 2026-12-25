@@ -1,14 +1,19 @@
 name: AppImage
 
-# Manual release build: checks out an existing tag, builds the Linux AppImage on
-# Ubuntu 24.04 (the oldest supported system) and publishes it to that tag's release.
+# Manual release build: checks out an existing tag and builds the Linux AppImage on
+# Ubuntu 24.04 (the oldest supported system). The result is always uploaded as a
+# workflow artifact; with "publish" enabled it is also uploaded to that tag's release.
 on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Existing release tag to build and publish (for example v0.2.0)
+        description: Existing tag to build (for example v0.2.0)
         required: true
         type: string
+      publish:
+        description: Upload the AppImage to the tag's release (otherwise it is only a workflow artifact)
+        type: boolean
+        default: false
       prerelease:
         description: Publish the release as a pre-release
         type: boolean
@@ -22,6 +27,12 @@ env:
   LINUXDEPLOY_VERSION: "1-alpha-20251107-1"
   LINUXDEPLOY_PLUGIN_APPIMAGE_VERSION: "1-alpha-20250213-1"
   APPIMAGE: stalker-fpv-linux-x86_64.AppImage
+
+# The jobs run in an ubuntu:24.04 container, where steps default to sh.
+# The steps below use bash syntax such as [[ ... ]].
+defaults:
+  run:
+    shell: bash
 
 jobs:
   build:
@@ -163,6 +174,7 @@ jobs:
 
   release:
     name: Publish release
+    if: ${{ inputs.publish }}
     needs: [build, smoke-test]
     runs-on: ubuntu-latest
     timeout-minutes: 10
