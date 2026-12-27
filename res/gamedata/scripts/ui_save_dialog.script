@@ -121,10 +121,7 @@ end
 function save_dialog:OnMsgYes()
 	if self.mbox_mode == 1 then
 		self:SaveFile(self.new_save)
-
-		self.owner:ShowDialog(true)
-		self:HideDialog()
-		self.owner:Show(true)
+		self:Close()
 
 	elseif self.mbox_mode == 2 then
 		self:delete_selected_file()
@@ -187,33 +184,33 @@ function save_dialog:OnButton_ok_clicked()
 	end
 	flist:Free()
 	self:SaveFile(self.new_save)
-
-	self.owner:ShowDialog(true)
-	self:HideDialog()
-	self.owner:Show(true)
+	self:Close()
 end
 
 function save_dialog:OnButton_cancel_clicked()
+	self:Close()
+end
+
+function save_dialog:Close()
+	self.editbox:CaptureFocus(false)
 	self.owner:ShowDialog(true)
 	self:HideDialog()
 	self.owner:Show(true)
 end
 
 function save_dialog:OnKeyboard(dik, keyboard_action)  --virtual function
-	if CUIScriptWnd.OnKeyboard(self,dik,keyboard_action) then
-		return true
-	end
-	local bind = dik_to_bind(dik)
-	if bind == key_bindings.kQUIT then
-		self:OnButton_cancel_clicked()
-		return true
-	else
-		if bind == key_bindings.kENTER and keyboard_action == ui_events.WINDOW_KEY_PRESSED then
+	-- Handle dialog shortcuts before the focused filename field consumes them.
+	if keyboard_action == ui_events.WINDOW_KEY_PRESSED then
+		local bind = dik_to_bind(dik)
+		if bind == key_bindings.kQUIT then
+			self:OnButton_cancel_clicked()
+			return true
+		elseif bind == key_bindings.kENTER then
 			self:OnButton_ok_clicked()
 			return true
 		end
 	end
-	return false
+	return CUIScriptWnd.OnKeyboard(self,dik,keyboard_action)
 end
 
 function save_dialog:AddItemToList(file_name, date_time)
