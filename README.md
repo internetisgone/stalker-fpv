@@ -1,8 +1,8 @@
 Stalker FPV is a fork of [OpenXRay](https://github.com/OpenXRay/xray-16) that integrates [libfpv](https://github.com/hammerill/libfpv), bringing FPV drone mechanics into S.T.A.L.K.E.R.<br/>
 
-watch it in action [here](https://www.youtube.com/watch?v=uIS7Rcxf9Cw)<br/>
+watch it in action [here](https://www.youtube.com/watch?v=NcdKnVOzAw8)<br/>
 
-this is an early WIP, tested only on Ubuntu (24 and 26 LTS) with S.T.A.L.K.E.R.: Call of Pripyat<br/>
+this is an early WIP, tested only with S.T.A.L.K.E.R.: Call of Pripyat on Ubuntu 24 and 26 LTS<br/>
 
 ## install and play (Linux only for now)
 
@@ -24,7 +24,7 @@ to skip intro, add the `-nointro` flag<br/>
 
 4. once a map is loaded,<br/>
 press F7 deploy / recall drone<br/>
-press F8 to open libfpv overlay, where u can set up controller, rates, camera, osd, etc<br/>
+press F8 to open libfpv overlay, where u can set up radio/gamepad, rates, camera, osd, etc<br/>
 press R to respawn drone<br/>
 
 ## build from source
