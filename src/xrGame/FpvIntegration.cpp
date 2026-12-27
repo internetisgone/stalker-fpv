@@ -852,11 +852,15 @@ void UpdateCamera(CActor& actor)
         return;
     }
 
-    // The first few frames may still contain the previous simulation pose.
-    if (initialSimTime < 0.0)
-        initialSimTime = frame.sim_time;
-    if (frame.sim_time < initialSimTime + 0.05)
-        return;
+    // Only live frames can contain the previous simulation pose at startup.
+    // Replay timestamps belong to the recording and can jump backwards.
+    if (!(frame.flags & FPV_DRONE_REPLAY))
+    {
+        if (initialSimTime < 0.0)
+            initialSimTime = frame.sim_time;
+        if (frame.sim_time < initialSimTime + 0.05)
+            return;
+    }
 
     if (frame.sim_time >= nextLogTime)
     {
